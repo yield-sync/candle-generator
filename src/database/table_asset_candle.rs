@@ -54,8 +54,21 @@ pub async fn insert_batch(db: &MySqlPool, timeframe: u16, candles: &[NewCandle])
 	for chunk in candles.chunks(1000)
 	{
 		let mut builder: QueryBuilder<MySql> = QueryBuilder::new(
-			"INSERT INTO asset_candle (asset_id, timeframe, open, close, high, low, volume, start, end, unix_ms_start, \
-			unix_ms_end) "
+			r#"
+				INSERT INTO asset_candle (
+					asset_id,
+					timeframe,
+					open,
+					close,
+					high,
+					low,
+					volume,
+					start,
+					end,
+					unix_ms_start,
+					unix_ms_end
+				)
+			"#,
 		);
 
 		builder.push_values(
@@ -97,8 +110,16 @@ pub async fn insert_batch(db: &MySqlPool, timeframe: u16, candles: &[NewCandle])
 		);
 
 		builder.push(
-			" ON DUPLICATE KEY UPDATE open = VALUES(open), close = VALUES(close), high = VALUES(high), \
-			low = VALUES(low), volume = VALUES(volume), end = VALUES(end), unix_ms_end = VALUES(unix_ms_end)"
+			r#"
+				ON DUPLICATE KEY UPDATE
+					open = VALUES(open),
+					close = VALUES(close),
+					high = VALUES(high),
+					low = VALUES(low),
+					volume = VALUES(volume),
+					end = VALUES(end),
+					unix_ms_end = VALUES(unix_ms_end)
+			"#,
 		);
 
 		affected += builder.build().execute(db).await?.rows_affected();
@@ -142,8 +163,21 @@ pub async fn aggregate(
 	for chunk in asset_ids.chunks(ASSET_CHUNK)
 	{
 		let mut builder: QueryBuilder<MySql> = QueryBuilder::new(
-			"INSERT INTO asset_candle (asset_id, timeframe, open, close, high, low, volume, start, end, unix_ms_start, \
-			unix_ms_end) SELECT w.asset_id, "
+			r#"
+				INSERT INTO asset_candle (
+					asset_id,
+					timeframe,
+					open,
+					close,
+					high,
+					low,
+					volume,
+					start,
+					end,
+					unix_ms_start,
+					unix_ms_end
+				) SELECT w.asset_id,
+			"#,
 		);
 
 		builder.push_bind(target);
