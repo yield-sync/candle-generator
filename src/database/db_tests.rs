@@ -1,5 +1,6 @@
 /*
-* Database-backed tests. They need a yield_sync_v1 database (built by database-initializer) loaded with tests/seed.sql:
+* Database-backed tests. They need a yield_sync_v1 database set up by service-asset, service-security and this service,
+* loaded with tests/seed.sql:
 *
 *	TEST_DATABASE_URL=mysql://root:password@127.0.0.1:3306/yield_sync_v1 cargo test -- --ignored --test-threads=1
 *
@@ -11,6 +12,7 @@ use rust_decimal::Decimal;
 use sqlx::mysql::{ MySqlConnectOptions, MySqlPoolOptions };
 use sqlx::MySqlPool;
 
+use crate::database::database_schema;
 use crate::database::table_asset_candle::{ self, NewCandle };
 use crate::database::table_security_exchange_ticker;
 
@@ -21,7 +23,11 @@ async fn pool() -> MySqlPool
 
 	let options = MySqlConnectOptions::from_str(&url).unwrap().timezone(Some("+00:00".to_string()));
 
-	MySqlPoolOptions::new().max_connections(2).connect_with(options).await.unwrap()
+	let db: MySqlPool = MySqlPoolOptions::new().max_connections(2).connect_with(options).await.unwrap();
+
+	database_schema::prepare(&db).await.unwrap();
+
+	db
 }
 
 fn d(value: &str) -> Decimal
@@ -105,17 +111,21 @@ async fn candles_aggregate_upsert_and_prune()
 
 #[tokio::test]
 #[ignore]
-async fn tickers_map_to_assets()
+async fn tickers_come_with_their_cik()
 {
 	let db: MySqlPool = pool().await;
 
-	let rows = table_security_exchange_ticker::ticker_asset_ids(&db).await.unwrap();
+	let rows = table_security_exchange_ticker::ticker_ciks(&db).await.unwrap();
 
-	let pairs: Vec<(String, i32)> = rows.into_iter().map(|r| (r.ticker, r.asset_id)).collect();
+	let pairs: Vec<(String, String)> = rows.into_iter().map(|r| (r.ticker, r.security_cik)).collect();
 
 	assert_eq!(
 		pairs,
-		vec![("AAPL".to_string(), 1), ("BRK-A".to_string(), 2), ("BRK-B".to_string(), 2)],
+		vec![
+			("AAPL".to_string(), "320193".to_string()),
+			("BRK-A".to_string(), "1067983".to_string()),
+			("BRK-B".to_string(), "1067983".to_string()),
+		],
 		"tickerless securities have no rows",
 	);
 }

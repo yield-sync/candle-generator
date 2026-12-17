@@ -13,6 +13,7 @@ use tokio_tungstenite::tungstenite::Message;
 
 use crate::database::table_asset_candle::{ self, NewCandle, TIMEFRAMES };
 use crate::database::table_security_exchange_ticker;
+use crate::service_asset;
 use crate::state::AppState;
 use crate::util::normalize_ticker;
 use crate::{ log_debug, log_error, log_info, log_warn };
@@ -59,10 +60,11 @@ pub fn spawn(state: &AppState) -> Vec<JoinHandle<()>>
 // ---------- minute candles (websocket) ----------
 
 /**
-* Ticker -> asset_id, loaded in one query and reloaded periodically.
+* Ticker -> asset_id, reloaded periodically: tickers and their CIKs come from security_exchange_ticker, asset ids from
+* service-asset.
 *
-* @dev This is the gate for storing candles: only securities already in the dataset (added by the
-* database-security-synchronizer) are stored. Tickers not in the map are dropped; nothing is created for them.
+* @dev This is the gate for storing candles: only securities already in the dataset (added by service-security) are
+* stored. Tickers not in the map are dropped; nothing is created for them.
 */
 struct TickerMap
 {
@@ -79,23 +81,30 @@ impl TickerMap
 
 		if stale
 		{
-			match table_security_exchange_ticker::ticker_asset_ids(&state.db).await
-			{
-				Ok(rows) =>
-				{
-					let mut map: HashMap<String, i32> = HashMap::with_capacity(rows.len());
+			let tickers = table_security_exchange_ticker::ticker_ciks(&state.db).await.map_err(|e| e.to_string());
+			let asset_ids = service_asset::security_asset_ids(&state.config).await;
 
-					for row in rows
+			match (tickers, asset_ids)
+			{
+				(Ok(tickers), Ok(asset_ids)) =>
+				{
+					let mut map: HashMap<String, i32> = HashMap::with_capacity(tickers.len());
+
+					for row in tickers
 					{
-						// Same ticker on two exchanges: keep the first
-						map.entry(normalize_ticker(&row.ticker)).or_insert(row.asset_id);
+						// A CIK service-asset doesn't know yet has no asset: skip it until the next reload
+						if let Some(asset_id) = asset_ids.get(&row.security_cik)
+						{
+							// Same ticker on two exchanges: keep the first
+							map.entry(normalize_ticker(&row.ticker)).or_insert(*asset_id);
+						}
 					}
 
 					log_debug!("[CandleGenerator] Loaded {} tickers", map.len());
 
 					self.map = map;
 				}
-				Err(error) => log_error!("[CandleGenerator] Failed to load tickers: {}", error),
+				(Err(error), _) | (_, Err(error)) => log_error!("[CandleGenerator] Failed to load tickers: {}", error),
 			}
 
 			// Even on failure, wait for the next reload window instead of retrying per message
@@ -466,5 +475,71 @@ mod tests
 		let (start, end) = closed_window(1440, at("2025-03-10T12:00:00Z"));
 
 		assert_eq!(end - start, 23 * 3_600_000);
+	}
+
+	/**
+	* Needs the seeded test database (see database/db_tests.rs). A stand-in for service-asset answers
+	* GET /asset/security with the given CIK -> asset id pairs.
+	*/
+	async fn state_with_fake_service_asset(security_assets: Value) -> AppState
+	{
+		use axum::routing::get;
+		use axum::Json;
+		use axum::Router;
+		use sqlx::mysql::{ MySqlConnectOptions, MySqlPoolOptions };
+		use std::str::FromStr;
+		use tokio::net::TcpListener;
+
+		let app = Router::new().route("/asset/security", get(move || async move { Json(security_assets) }));
+
+		let listener: TcpListener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+		let url: String = format!("http://{}", listener.local_addr().unwrap());
+
+		tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+		let database_url: String = std::env::var("TEST_DATABASE_URL").expect("TEST_DATABASE_URL is required");
+
+		let db = MySqlPoolOptions::new().max_connections(2).connect_with(
+			MySqlConnectOptions::from_str(&database_url).unwrap()
+		).await.unwrap();
+
+		AppState::new(
+			db,
+			crate::config::Config {
+				database_url,
+				api_massive_key: String::new(),
+				candle_generator_realtime: false,
+				maximum_candles_per_interval: 600,
+				black_listed_symbols: vec![],
+				service_asset_url: url,
+				service_asset_key: "test-key".to_string(),
+			},
+		)
+	}
+
+	#[tokio::test]
+	#[ignore]
+	async fn tickers_resolve_through_service_asset()
+	{
+		// Berkshire (1067983) isn't in service-asset yet: its tickers must not resolve
+		let state: AppState = state_with_fake_service_asset(
+			json!([{ "cik": "320193", "asset_id": 1 }, { "cik": "999", "asset_id": 3 }])
+		).await;
+
+		let mut tickers = TickerMap { map: HashMap::new(), loaded_at: None };
+
+		assert_eq!(tickers.resolve(&state, "AAPL").await, Some(1));
+		assert_eq!(tickers.resolve(&state, "aapl").await, Some(1));
+		assert_eq!(tickers.resolve(&state, "BRK.B").await, None);
+		assert_eq!(tickers.resolve(&state, "NOPE").await, None);
+
+		let state: AppState = state_with_fake_service_asset(
+			json!([{ "cik": "320193", "asset_id": 1 }, { "cik": "1067983", "asset_id": 2 }])
+		).await;
+
+		let mut tickers = TickerMap { map: HashMap::new(), loaded_at: None };
+
+		assert_eq!(tickers.resolve(&state, "BRK.B").await, Some(2));
+		assert_eq!(tickers.resolve(&state, "BRK-A").await, Some(2));
 	}
 }

@@ -20,6 +20,12 @@ pub struct Config
 	pub maximum_candles_per_interval: u32,
 
 	pub black_listed_symbols: Vec<String>,
+
+	/// e.g. http://service-asset.railway.internal:8080
+	pub service_asset_url: String,
+
+	/// Sent as `Authorization: Bearer <key>`; must match service-asset's APP__SERVICE_KEY
+	pub service_asset_key: String,
 }
 
 
@@ -42,7 +48,7 @@ fn var_parse<T: std::str::FromStr>(name: &str, default: T) -> T
 /**
 * Build the MySQL URL from APP__DATABASE__URL or the APP__DATABASE__HOST/USER/PASSWORD/PORT parts.
 *
-* The database-initializer uses a URL without a database path; in that case APP__DATABASE__NAME (default
+* A URL without a database path works too; in that case APP__DATABASE__NAME (default
 * yield_sync_v1) is appended.
 */
 fn database_url() -> Result<String, String>
@@ -98,6 +104,14 @@ impl Config
 				black_listed_symbols: var("BLACK_LISTED_SYMBOLS").map(
 					|v| v.split(',').map(|s| s.trim().to_uppercase()).filter(|s| !s.is_empty()).collect()
 				).unwrap_or_default(),
+
+				service_asset_url: var("APP__SERVICE_ASSET__URL").map(
+					|url| url.trim_end_matches('/').to_string()
+				).ok_or(
+					"Missing APP__SERVICE_ASSET__URL"
+				)?,
+
+				service_asset_key: var("APP__SERVICE_ASSET__KEY").ok_or("Missing APP__SERVICE_ASSET__KEY")?,
 			}
 		)
 	}

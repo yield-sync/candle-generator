@@ -1,10 +1,11 @@
-// Tabs inside /** */ comments are the house style (see database-security-synchronizer)
+// Tabs inside /** */ comments are the house style (see service-security)
 #![allow(clippy::tabs_in_doc_comments)]
 
 mod config;
 mod database;
 mod handler;
 mod logger;
+mod service_asset;
 mod state;
 mod util;
 
@@ -19,14 +20,11 @@ use sqlx::MySqlPool;
 use tokio::signal::unix::{ signal, SignalKind };
 
 use crate::config::Config;
+use crate::database::database_schema;
 use crate::handler::handler_candle_generator;
 use crate::state::AppState;
 
 type AppResult<T> = Result<T, Box<dyn Error>>;
-
-
-/// Tables this service reads or writes. The schema is built by database-initializer.
-const REQUIRED_TABLES: [&str; 3] = ["asset_candle", "security", "security_exchange_ticker"];
 
 
 async fn connect(config: &Config) -> AppResult<MySqlPool>
@@ -45,20 +43,7 @@ async fn connect(config: &Config) -> AppResult<MySqlPool>
 		options
 	).await?;
 
-	let found: Vec<(String,)> = sqlx::query_as(
-		"SELECT table_name FROM information_schema.tables WHERE table_schema = DATABASE()"
-	).fetch_all(
-		&pool
-	).await?;
-
-	let found: Vec<String> = found.into_iter().map(|r| r.0.to_lowercase()).collect();
-
-	let missing: Vec<&str> = REQUIRED_TABLES.iter().copied().filter(|t| !found.iter().any(|f| f == t)).collect();
-
-	if !missing.is_empty()
-	{
-		return Err(format!("Database is missing tables {:?}. Expected yield_sync_v1.", missing).into());
-	}
+	database_schema::prepare(&pool).await?;
 
 	log_info!("🟢 Connected to MySQL");
 

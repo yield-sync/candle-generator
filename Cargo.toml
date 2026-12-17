@@ -1,8 +1,8 @@
 [package]
-name = "candle-generator"
+name = "service-candle"
 version = "1.0.0"
 edition = "2021"
-description = "Yield Sync candle generator: Massive minute candles and their 3m/5m/15m/60m/daily rollups"
+description = "Yield Sync candle service: Massive minute candles and their 3m/5m/15m/60m/daily rollups"
 
 [dependencies]
 chrono = "0.4"
@@ -10,8 +10,10 @@ chrono-tz = "0.9"
 dotenvy = "0.15"
 futures-util = "0.3"
 once_cell = "1"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 rust_decimal = "1"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 sqlx = { version = "0.7", default-features = false, features = [
 	"chrono",
@@ -23,6 +25,9 @@ sqlx = { version = "0.7", default-features = false, features = [
 ] }
 tokio = { version = "1.0", features = ["full"] }
 tokio-tungstenite = { version = "0.23", features = ["rustls-tls-webpki-roots"] }
+
+[dev-dependencies]
+axum = "0.7"
 
 [profile.release]
 strip = true

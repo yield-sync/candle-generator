@@ -1,12 +1,18 @@
-# Yield Sync Candle Generator
+# service-candle
 
 Stores candlesticks for Yield Sync. It reads the Massive minute-bar websocket, keeps bars only for stocks already in
 the `yield_sync_v1` database, and builds 3m, 5m, 15m, 60m and daily candles from them.
 
-- **database-initializer** builds the schema.
-- **database-security-synchronizer** adds securities and their tickers. This service never creates them.
-- **This service** writes `asset_candle`. It reads `security` and `security_exchange_ticker` to decide what to keep.
+- **This service** owns `asset_candle` and the `v_candle_*` views. It creates them on start (migrations in
+  `src/database/database_schema.rs`, recorded in `service_candle_schema_migration`).
+- **service-asset** owns `asset`. Every 10 minutes this service asks it for every security's CIK and asset id
+  (`GET /asset/security`) to know which asset a ticker's candles belong to.
+- **service-security** adds securities and their tickers. This service reads `security_exchange_ticker` (ticker ->
+  CIK) and never creates securities.
 - **server** (the API) reads `asset_candle` and serves it at `GET /api/stock/:cik/candles`.
+
+**Deploy order:** service-asset, then service-security, then this. It exits with an error on start if `asset` or
+`security_exchange_ticker` is missing.
 
 ## How it works
 
@@ -14,7 +20,7 @@ Three tasks run side by side:
 
 | Task | What it does |
 |---|---|
-| Websocket | Subscribes to `AM.*` (every stock's minute bar). Each bar's ticker is looked up in a ticker → asset map built from `security_exchange_ticker`; bars with no match, or on `BLACK_LISTED_SYMBOLS`, are dropped. The rest are upserted as 1m candles. The map reloads every 10 minutes, so stocks the synchronizer adds start getting candles without a restart. Reconnects with exponential backoff (2 s up to 5 min). |
+| Websocket | Subscribes to `AM.*` (every stock's minute bar). Each bar's ticker is looked up in a ticker → asset map built from `security_exchange_ticker` (ticker → CIK) and service-asset (CIK → asset id); bars with no match, or on `BLACK_LISTED_SYMBOLS`, are dropped. The rest are upserted as 1m candles. The map reloads every 10 minutes, so stocks service-security adds start getting candles without a restart. Reconnects with exponential backoff (2 s up to 5 min). |
 | Rollups | 20 seconds past every minute, builds the most recently closed window of each timeframe in order: 3m and 5m from 1m, 15m from 5m, 60m from 15m, daily from 60m. One set-based query per timeframe covers every asset. The daily window is New York midnight to midnight (23 or 25 hours around DST). On the delayed feed, windows are built 15 minutes late to match. |
 | Pruner | Every 30 minutes, keeps only the newest `APP__CANDLESTICKS__MAXIMUM_CANDLES_PER_INTERVAL` candles per asset per timeframe. |
 
@@ -32,8 +38,8 @@ cargo run --release
 Docker:
 
 ```shell
-docker build -t yield-sync-candle-generator .
-docker run --env-file .env yield-sync-candle-generator
+docker build -t yield-sync-service-candle .
+docker run --env-file .env yield-sync-service-candle
 ```
 
 It has no HTTP port. On Railway, deploy it as its own service with one replica and no public domain.
@@ -44,7 +50,8 @@ It has no HTTP port. On Railway, deploy it as its own service with one replica a
 cargo test                                   # unit tests
 ```
 
-Database tests need a fresh `yield_sync_v1` built by database-initializer, loaded with the test data:
+Database tests need a fresh `yield_sync_v1` that service-asset, service-security and this service have each set up
+(start each once), loaded with the test data:
 
 ```shell
 mysql yield_sync_v1 < tests/seed.sql
