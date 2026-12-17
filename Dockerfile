@@ -20,7 +20,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 
 ENV TZ=America/New_York
 
-COPY --from=builder /app/target/release/candle-generator .
+COPY --from=builder /app/target/release/service-candle .
 
 # Exec form so the binary is PID 1 and receives SIGTERM from `docker stop` (graceful shutdown)
-CMD ["./candle-generator"]
+CMD ["./service-candle"]
