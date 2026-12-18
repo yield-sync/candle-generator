@@ -12,7 +12,7 @@ use rust_decimal::Decimal;
 use sqlx::mysql::{ MySqlConnectOptions, MySqlPoolOptions };
 use sqlx::MySqlPool;
 
-use crate::database::database_schema;
+use crate::database_schema;
 use crate::database::table_asset_candle::{ self, NewCandle };
 use crate::database::table_security_exchange_ticker;
 

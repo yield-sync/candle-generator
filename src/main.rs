@@ -3,6 +3,7 @@
 
 mod config;
 mod database;
+mod database_schema;
 mod handler;
 mod logger;
 mod service_asset;
@@ -20,7 +21,6 @@ use sqlx::MySqlPool;
 use tokio::signal::unix::{ signal, SignalKind };
 
 use crate::config::Config;
-use crate::database::database_schema;
 use crate::handler::handler_candle_generator;
 use crate::state::AppState;
 
