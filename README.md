@@ -20,7 +20,7 @@ tables, listed here. It can read the others, but never changes them.
 The code that actually creates each service's tables is its migrations file.
 
 - **This service** owns `asset_candle` and the `v_candle_*` views. It creates them on start (migrations in
-  `src/database/database_schema.rs`, recorded in `service_candle_schema_migration`).
+  `src/database_schema/migration.rs`, recorded in `service_candle_schema_migration`).
 - **service-asset** owns `asset`. Every 10 minutes this service asks it for every security's CIK and asset id
   (`GET /asset/security`) to know which asset a ticker's candles belong to.
 - **service-security** adds securities and their tickers. This service reads `security_exchange_ticker` (ticker ->

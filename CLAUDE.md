@@ -3,9 +3,9 @@
 service-candle owns `asset_candle` and the `v_candle_*` views in the shared yield_sync_v1 database. No other service
 creates or alters them.
 
-- Change `asset_candle` only by adding a new numbered migration in `src/database/database_schema.rs`; never edit one
+- Change `asset_candle` only by adding a new numbered migration in `src/database_schema/migration.rs`; never edit one
   that has been deployed. Migrations are recorded in `service_candle_schema_migration`.
-- Views (`RECREATED`) are dropped and created again on every start; edit them in place.
+- Views (`RECREATED` in `src/database_schema/view.rs`) are dropped and created again on every start; edit them in place.
 - Get asset ids from service-asset (`GET /asset/security`); never read or write `asset` or `security` directly.
 
 # Yield Sync services
