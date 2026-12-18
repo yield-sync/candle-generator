@@ -26,6 +26,12 @@ pub struct Config
 
 	/// Sent as `Authorization: Bearer <key>`; must match service-asset's APP__SERVICE_KEY
 	pub service_asset_key: String,
+
+	/// Other services send this as `Authorization: Bearer <key>` to read candles
+	pub service_key: String,
+
+	/// Port of the candle API
+	pub port: u16,
 }
 
 
@@ -112,6 +118,10 @@ impl Config
 				)?,
 
 				service_asset_key: var("APP__SERVICE_ASSET__KEY").ok_or("Missing APP__SERVICE_ASSET__KEY")?,
+
+				service_key: var("APP__SERVICE_KEY").ok_or("Missing APP__SERVICE_KEY")?,
+
+				port: var_parse("PORT", 8080),
 			}
 		)
 	}

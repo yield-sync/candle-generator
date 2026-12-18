@@ -1,4 +1,6 @@
+use chrono::NaiveDateTime;
 use rust_decimal::Decimal;
+use serde::Serialize;
 use sqlx::MySqlPool;
 
 
@@ -261,10 +263,9 @@ pub async fn prune(db: &MySqlPool, asset_ids: &[i32], timeframe: u16, keep: u32)
 
 
 /**
-* A stored candle, read back by the database tests. The API server owns reading candles for clients.
+* A stored candle, as the candle API returns it
 */
-#[cfg(test)]
-#[derive(Debug, sqlx::FromRow)]
+#[derive(Debug, sqlx::FromRow, Serialize)]
 pub struct Candle
 {
 	pub open: Decimal,
@@ -272,15 +273,18 @@ pub struct Candle
 	pub high: Decimal,
 	pub low: Decimal,
 	pub volume: i64,
+	#[serde(serialize_with = "crate::util::ser_utc")]
+	pub start: NaiveDateTime,
+	#[serde(serialize_with = "crate::util::ser_utc")]
+	pub end: NaiveDateTime,
 	pub unix_ms_start: i64,
 	pub unix_ms_end: i64,
 }
 
 
 /**
-* Most recent `limit` candles, oldest first
+* Most recent `limit` candles, oldest first (chart order)
 */
-#[cfg(test)]
 pub async fn select_recent(
 	db: &MySqlPool,
 	asset_id: i32,
@@ -291,7 +295,7 @@ pub async fn select_recent(
 	sqlx::query_as::<_, Candle>(
 		r#"
 			SELECT * FROM (
-				SELECT open, close, high, low, volume, unix_ms_start, unix_ms_end
+				SELECT open, close, high, low, volume, start, end, unix_ms_start, unix_ms_end
 				FROM asset_candle
 				WHERE asset_id = ? AND timeframe = ?
 				ORDER BY unix_ms_start DESC

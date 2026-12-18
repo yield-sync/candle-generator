@@ -513,6 +513,8 @@ mod tests
 				black_listed_symbols: vec![],
 				service_asset_url: url,
 				service_asset_key: "test-key".to_string(),
+				service_key: String::new(),
+				port: 0,
 			},
 		)
 	}
