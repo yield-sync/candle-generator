@@ -1,6 +1,7 @@
 // Tabs inside /** */ comments are the house style (see service-security)
 #![allow(clippy::tabs_in_doc_comments)]
 
+mod api;
 mod config;
 mod database;
 mod database_schema;
@@ -18,6 +19,7 @@ use dotenvy::dotenv;
 use futures_util::future::select_all;
 use sqlx::mysql::{ MySqlConnectOptions, MySqlPoolOptions };
 use sqlx::MySqlPool;
+use tokio::net::TcpListener;
 use tokio::signal::unix::{ signal, SignalKind };
 
 use crate::config::Config;
@@ -84,11 +86,34 @@ async fn main() -> AppResult<()>
 
 	let pool: MySqlPool = connect(&config).await?;
 
+	// [::] so Railway's private network (IPv6) can reach it; 0.0.0.0 on machines without IPv6
+	let listener: TcpListener = match TcpListener::bind(format!("[::]:{}", config.port)).await
+	{
+		Ok(listener) => listener,
+		Err(_) => TcpListener::bind(format!("0.0.0.0:{}", config.port)).await?,
+	};
+
+	log_info!("🟢 Candle API listening on port {}", config.port);
+
 	let state: AppState = AppState::new(pool.clone(), config);
 
-	let tasks = handler_candle_generator::spawn(&state);
+	let mut tasks = handler_candle_generator::spawn(&state);
 
-	// The tasks loop forever. If one stops it panicked: exit non-zero so the platform restarts the service.
+	let api_state: AppState = state.clone();
+
+	tasks.push(
+		tokio::spawn(
+			async move
+			{
+				if let Err(error) = axum::serve(listener, api::app(api_state)).await
+				{
+					log_error!("🔴 Candle API stopped: {}", error);
+				}
+			}
+		)
+	);
+
+	// The tasks loop forever. If one stops it panicked (or the API stopped): exit non-zero so the platform restarts it.
 	let result: AppResult<()> = tokio::select!
 	{
 		_ = shutdown_signal() => Ok(()),

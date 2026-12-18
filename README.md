@@ -1,7 +1,8 @@
 # service-candle
 
 Stores candlesticks for Yield Sync. It reads the Massive minute-bar websocket, keeps bars only for stocks already in
-the `yield_sync_v1` database, and builds 3m, 5m, 15m, 60m and daily candles from them.
+the `yield_sync_v1` database, and builds 3m, 5m, 15m, 60m and daily candles from them. Other services read candles
+through its API (see API).
 
 ## Who owns which tables
 
@@ -58,7 +59,37 @@ docker build -t yield-sync-service-candle .
 docker run --env-file .env yield-sync-service-candle
 ```
 
-It has no HTTP port. On Railway, deploy it as its own service with one replica and no public domain.
+On Railway, deploy it as its own service with one replica and no public domain. server reaches the API over
+Railway's private network.
+
+## API
+
+It listens on `PORT` (default 8080).
+
+### `GET /health`
+
+Returns `ok`. Needs no key.
+
+### `GET /candles/:asset_id?timeframe=1&limit=600`
+
+Needs `Authorization: Bearer <APP__SERVICE_KEY>` (wrong or missing: 401). server calls it for
+`/api/stock/:cik/candles`, after asking service-asset for the stock's asset id.
+
+Returns the newest `limit` candles of one asset and timeframe, oldest first (chart order):
+
+```json
+{
+	"asset_id": 1,
+	"timeframe": 1,
+	"candles": [
+		{ "open": 200.1, "close": 201.2, "high": 201.5, "low": 199.9, "volume": 1000, "start": "2025-11-24T16:00:00Z", "end": "2025-11-24T16:01:00Z", "unix_ms_start": 1764000000000, "unix_ms_end": 1764000060000 }
+	]
+}
+```
+
+- `timeframe` is in minutes: 1, 3, 5, 15, 60 or 1440 (daily). It defaults to 1; anything else answers 400.
+- `limit` defaults to, and is capped at, `APP__CANDLESTICKS__MAXIMUM_CANDLES_PER_INTERVAL`.
+- An asset with no candles answers 200 with an empty list.
 
 ## Tests
 

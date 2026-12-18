@@ -7,6 +7,7 @@ creates or alters them.
   that has been deployed. Migrations are recorded in `service_candle_schema_migration`.
 - Views (`RECREATED` in `src/database_schema/view.rs`) are dropped and created again on every start; edit them in place.
 - Get asset ids from service-asset (`GET /asset/security`); never read or write `asset` or `security` directly.
+- Other services read candles only through `GET /candles/:asset_id` (`src/api.rs`), never from `asset_candle`.
 
 # Yield Sync services
 
@@ -30,6 +31,8 @@ tables. It may read another service's tables, but never changes them: it asks th
 - `asset` holds the CIK (`security_cik`) and CoinGecko id (`cryptocurrency_coingecko_id`), so other services identify
   an asset by those, not by storing `asset_id` themselves.
 - Calls to service-asset send `Authorization: Bearer <key>`, matching service-asset's `APP__SERVICE_KEY`.
+- server → service-asset `GET /asset/security/:cik` for a stock's asset id, then service-candle
+  `GET /candles/:asset_id` for its candles, to serve `/api/stock/:cik/candles`. It never reads `asset_candle`.
 - service-portfolio and service-cryptocurrency own their tables only for now; their logic still lives in server.
 
 ## Tables and migrations
