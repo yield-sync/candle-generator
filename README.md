@@ -13,20 +13,21 @@ tables, listed here. It can read the others, but never changes them.
 |---|---|
 | server | `user`, `user_recovery`, `user_verification` |
 | service-asset | `asset`, `sector`, `industry` |
-| service-security | `security`, `security_profile`, `security_exchange_ticker`, `security_estimated_earnings_and_revenue`, `filing`, the `filing_*` tables, `sec_filing_info`, `sec_submission_file_hash`, and the `v_asset_security`, `v_security_*` and `v_stock` views |
+| service-security | `security`, `security_profile`, `security_exchange_ticker`, `security_estimated_earnings_and_revenue`, `filing`, the `filing_*` tables, `sec_filing_info`, `sec_submission_file_hash` |
 | service-cryptocurrency | `cryptocurrency`, `cryptocurrency_platform`, `query_cryptocurrency`, the `v_asset_cryptocurrency` view and the `create_cryptocurrency` procedure |
 | service-portfolio | `portfolio`, `portfolio_allocation_sector`, `position`, its triggers and the `v_position_detail` view |
-| service-candle | `asset_candle` and the `v_candle_*` views |
+| service-candle | `asset_candle` |
 
 The code that actually creates each service's tables is its migrations file.
 
-- **This service** owns `asset_candle` and the `v_candle_*` views. It creates them on start (migrations in
+- **This service** owns `asset_candle`. It creates it on start (migrations in
   `src/database_schema/migration.rs`, recorded in `service_candle_schema_migration`).
 - **service-asset** owns `asset`. Every 10 minutes this service asks it for every security's CIK and asset id
   (`GET /asset/security`) to know which asset a ticker's candles belong to.
 - **service-security** adds securities and their tickers. This service reads `security_exchange_ticker` (ticker ->
   CIK) and never creates securities.
-- **server** (the API) reads `asset_candle` and serves it at `GET /api/stock/:cik/candles`.
+- **server** (the API) asks this service's `GET /candles/:asset_id` and serves the answer at
+  `GET /api/stock/:cik/candles`. It never reads `asset_candle`.
 
 **Deploy order:** service-asset, then service-security, then this. It exits with an error on start if `asset` or
 `security_exchange_ticker` is missing.
