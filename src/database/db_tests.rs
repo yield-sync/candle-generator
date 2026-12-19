@@ -53,6 +53,29 @@ fn minute(asset_id: i32, start_ms: i64, open: &str, close: &str, high: &str, low
 
 #[tokio::test]
 #[ignore]
+async fn prepare_drops_the_retired_candle_views()
+{
+	let db: MySqlPool = pool().await;
+
+	sqlx::query("CREATE OR REPLACE VIEW v_candle_1m AS SELECT 1 AS id").execute(&db).await.unwrap();
+
+	database_schema::prepare(&db).await.unwrap();
+
+	let (count,): (i64,) = sqlx::query_as(
+		r#"
+			SELECT COUNT(*)
+			FROM information_schema.views
+			WHERE table_schema = DATABASE() AND table_name LIKE 'v\_candle\_%'
+		"#
+	).fetch_one(
+		&db
+	).await.unwrap();
+
+	assert_eq!(count, 0);
+}
+
+#[tokio::test]
+#[ignore]
 async fn candles_aggregate_upsert_and_prune()
 {
 	let db: MySqlPool = pool().await;
