@@ -53,6 +53,9 @@ cp .env.example .env    # then fill it in
 cargo run --release
 ```
 
+On start it creates the database in the URL (e.g. `yield_sync_v1`) if it doesn't exist yet, so the MySQL user needs
+`CREATE` permission on it.
+
 Docker:
 
 ```shell
